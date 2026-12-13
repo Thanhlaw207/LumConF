@@ -23,12 +23,27 @@ fun SanNhaActivity.offers() {
 
 fun SanNhaActivity.notifications() {
     title("Thông báo","Không bỏ lỡ lịch đá và tin mới từ Sân Nhà.")
-    val list=store.bookings().filter { if(ownerRole) true else it.user==store.account }
-    section(content,if(store.setting("notificationsRead")) "Đã đọc tất cả" else "${list.size} thông báo","Đọc tất cả") { store.setSetting("notificationsRead",true); render() }
-    if(list.isEmpty()) notice(content,"Chưa có thông báo. Các cập nhật lịch đặt trên thiết bị sẽ xuất hiện ở đây.")
+    val events=store.notifications(ownerRole)
+    val list=store.bookings().filter { if(ownerRole) it.pitchId==1 && it.user.startsWith("demo-")==demo else it.user==store.account }
+    section(content,"${store.unreadNotifications(ownerRole)} thông báo chưa đọc","Đọc tất cả") {
+        events.forEach { store.markNotificationRead(it.id) }
+        store.setSetting("notificationsRead",true); render()
+    }
+    if(events.isEmpty() && list.isEmpty()) notice(content,"Chưa có thông báo. Các cập nhật lịch đặt trên thiết bị sẽ xuất hiện ở đây.")
+    events.forEach { event ->
+        val read=store.notificationRead(event.id)
+        val box=card(content,if(read) surface else mint)
+        menuRow(box,(if(read) "" else "● ")+event.title,event.message,"bell") {
+            store.markNotificationRead(event.id)
+            if(store.bookings().any { it.id==event.bookingId }) {
+                selectedBooking=event.bookingId; go(if(ownerRole) "owner_booking" else "booking")
+            } else { toast("Không tìm thấy lịch đặt"); render() }
+        }
+    }
+    if(list.isNotEmpty()) section(content,"Cập nhật lịch đặt")
     list.asReversed().forEach { b ->
         val box=card(content,if(store.setting("notificationsRead")) surface else mint)
-        menuRow(box,when(b.status) { "CANCELLED" -> "Lịch đặt đã hủy"; "DEMO" -> "Đã tạo lịch thử nghiệm"; else -> "Lịch đặt đã được xác nhận" },"${b.id} · ${b.date} · ${b.timeLabel}","calendar") { selectedBooking=b.id; go(if(ownerRole) "owner_booking" else "booking") }
+        menuRow(box,when(b.status) { "PENDING" -> "Đang chờ chủ sân xác nhận"; "CANCELLED" -> "Lịch đặt đã hủy"; "DEMO" -> "Đã tạo lịch thử nghiệm"; else -> "Lịch đặt đã được xác nhận" },"${b.id} · ${b.date} · ${b.timeLabel}","calendar") { selectedBooking=b.id; go(if(ownerRole) "owner_booking" else "booking") }
         if(b.changeDate.isNotBlank()) menuRow(box,"Yêu cầu đổi lịch đang chờ duyệt","Đề xuất ${b.changeDate} · ${clock(b.changeStart)}","clock") { selectedBooking=b.id; go(if(ownerRole) "owner_booking" else "booking") }
     }
     bottom(if(ownerRole) "owner_account" else "account")
@@ -106,7 +121,7 @@ fun SanNhaActivity.review() {
     button(footer,"Gửi đánh giá") {
         if(rating.rating<1) { toast("Hãy chọn số sao"); return@button }
         if(comment.text?.toString().orEmpty().trim().length<10) { comment.error="Nhập nhận xét ít nhất 10 ký tự"; return@button }
-        store.setProfile("review:${b.id}","${rating.rating}|${comment.text}"); store.save(b.copy(reviewed=true)); toast("Đã lưu đánh giá"); go("bookings",true)
+        store.service.review(b,rating.rating.toInt(),comment.text?.toString().orEmpty()); toast("Đã lưu đánh giá"); go("bookings",true)
     }
 }
 
@@ -155,8 +170,8 @@ fun SanNhaActivity.security() {
         val pass=next.text?.toString().orEmpty()
         if(pass.length<8 || !pass.any { it.isLetter() } || !pass.any { it.isDigit() }) { next.error="Cần ít nhất 8 ký tự, gồm chữ và số"; return@button }
         if(pass!=repeat.text?.toString().orEmpty()) { repeat.error="Mật khẩu chưa khớp"; return@button }
-        val values=android.content.ContentValues().apply { put(DatabaseHelper.COLUMN_MAT_KHAU,pass) }
-        db.writableDatabase.update(DatabaseHelper.TABLE_NGUOI_DUNG,values,"${DatabaseHelper.COLUMN_TAI_KHOAN} = ?",arrayOf(store.account)); db.close(); toast("Đã đổi mật khẩu"); back()
+        if(!db.doiMatKhau(store.account,current.text?.toString().orEmpty(),pass)) { toast("Không thể đổi mật khẩu"); db.close(); return@button }
+        db.close(); toast("Đã đổi mật khẩu"); back()
     }
 }
 

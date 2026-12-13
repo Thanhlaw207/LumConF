@@ -13,3 +13,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+/demo-video/tools/
+/demo-video/capture/
+/demo-video/*.mp4
+/demo-video/*.jpg
+/demo-video/preview*/
+/demo-video/preview*.png
+/demo-video/events-live.json
+/demo-video/subtitles.ass
+/demo-video/chapters.ffmeta
+/demo-video/*.srt
+/demo-video/NoiDung-Video.md

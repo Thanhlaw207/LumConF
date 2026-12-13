@@ -29,8 +29,8 @@ class SanNhaMockBookingTest {
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
                 context.getSharedPreferences(preferencesName,mode)
         }
-        val store=SanNhaStore(isolatedContext)
-        store.account="booking-customer-test"
+        val store=SanNhaStore(isolatedContext,preferencesName+".db")
+        store.account="0909000002"
         store.setProfile("name","Khách thử đặt sân")
         store.setProfile("phone","0900000001")
         val tomorrow=LocalDate.now().plusDays(1)
@@ -62,19 +62,19 @@ class SanNhaMockBookingTest {
             onView(withText("Tiếp tục đặt sân  →")).perform(click())
             onView(withText("Tôi đã đọc và đồng ý điều khoản đặt sân, chính sách cọc và hủy của sân."))
                 .perform(scrollTo(),click())
-            onView(withText("Tiếp tục thanh toán cọc")).perform(click())
-            onView(withText("Xem thử thanh toán thành công")).perform(click())
+            onView(withText("Tiếp tục gửi yêu cầu")).perform(click())
+            onView(withText("Gửi yêu cầu đặt sân")).perform(click())
             instrumentation.runOnMainSync {
                 assertEquals("success",activity.screen)
                 val booking=store.bookings().first { it.id==activity.selectedBooking }
-                assertEquals("booking-customer-test",booking.user)
+                assertEquals("0909000002",booking.user)
                 assertEquals("Sân 1",booking.court)
                 assertEquals(1170,booking.start)
                 assertEquals(90,booking.duration)
                 assertFalse(store.available(1,"Sân 1",tomorrow,1170,90))
                 assertFalse(store.available(1,"Sân 1",tomorrow,1200,60))
                 assertTrue(store.available(1,"Sân 1",tomorrow,1260,60))
-                store.account="booking-owner-test"; store.owner=true
+                store.account="0909000001"; store.owner=true
                 activity.ownerRole=true; activity.ownerSelectedDate=tomorrow
                 activity.go("owner_schedule",true)
                 assertTrue(activity.ownerBookings().any { it.id==booking.id })
@@ -88,6 +88,7 @@ class SanNhaMockBookingTest {
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             context.deleteSharedPreferences(preferencesName)
+            context.deleteDatabase(preferencesName+".db")
         }
     }
 }

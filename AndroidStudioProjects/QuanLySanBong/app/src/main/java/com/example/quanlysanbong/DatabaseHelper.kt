@@ -5,11 +5,11 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class DatabaseHelper(context: Context, databaseName: String = DATABASE_NAME) : SQLiteOpenHelper(context, databaseName, null, DATABASE_VERSION) {
 
     companion object {
-        private const val DATABASE_NAME = "QuanLySanBong.db"
-        private const val DATABASE_VERSION = 6
+        const val DATABASE_NAME = "QuanLySanBong.db"
+        private const val DATABASE_VERSION = 10
 
         // Bảng NguoiDung
         const val TABLE_NGUOI_DUNG = "NguoiDung"
@@ -48,27 +48,58 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 + COLUMN_TRANG_THAI + " TEXT,"
                 + COLUMN_CHU_SAN_ID + " INTEGER" + ")")
         db?.execSQL(createTableSanBong)
+        db?.let { SanNhaDatabase.createSchema(it) }
+        db?.let { seedAccounts(it) }
+    }
+
+    private fun seedAccounts(db: SQLiteDatabase) {
+        val columns=db.rawQuery("PRAGMA table_info(NguoiDung)",null).use { cursor ->
+            buildSet { while(cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name"))) }
+        }
+        // Very old installations can have a partial account table; preserve it.
+        if(!columns.containsAll(listOf(COLUMN_TAI_KHOAN,COLUMN_MAT_KHAU,COLUMN_HO_TEN,COLUMN_SO_DIEN_THOAI,COLUMN_VAI_TRO))) return
+        listOf(
+            NguoiDung(taiKhoan="0909000001",matKhau="ChuSan123",hoTen="Chủ sân Gia Định",soDienThoai="0909000001",vaiTro="CHU_SAN"),
+            NguoiDung(taiKhoan="0909000002",matKhau="Khach123",hoTen="Khách đặt sân",soDienThoai="0909000002",vaiTro="KHACH_HANG")
+        ).forEach { user ->
+            db.insertWithOnConflict(TABLE_NGUOI_DUNG,null,ContentValues().apply {
+                put(COLUMN_TAI_KHOAN,user.taiKhoan); put(COLUMN_MAT_KHAU,SanNhaPasswords.hash(user.matKhau))
+                put(COLUMN_HO_TEN,user.hoTen); put(COLUMN_SO_DIEN_THOAI,user.soDienThoai); put(COLUMN_VAI_TRO,user.vaiTro)
+            },SQLiteDatabase.CONFLICT_IGNORE)
+        }
     }
 
     override fun onUpgrade(db: SQLiteDatabase?, oldVersion: Int, newVersion: Int) {
         // Preserve accounts and pitches when upgrading existing installations.
         onCreate(db)
+        db?.let { migratePasswords(it) }
     }
 
     // ================= QUẢN LÝ NGƯỜI DÙNG =================
 
     fun dangKy(user: NguoiDung): Boolean {
-        val db = this.writableDatabase
+        if(!user.taiKhoan.matches(Regex("0[0-9]{9}")) || user.soDienThoai!=user.taiKhoan ||
+            !SanNhaPasswords.valid(user.matKhau) || user.hoTen.trim().length !in 1..100 ||
+            user.vaiTro !in listOf("CHU_SAN","KHACH_HANG")) return false
         val values = ContentValues().apply {
             put(COLUMN_TAI_KHOAN, user.taiKhoan)
-            put(COLUMN_MAT_KHAU, user.matKhau)
+            put(COLUMN_MAT_KHAU, SanNhaPasswords.hash(user.matKhau))
             put(COLUMN_HO_TEN, user.hoTen)
             put(COLUMN_SO_DIEN_THOAI, user.soDienThoai)
             put(COLUMN_VAI_TRO, user.vaiTro)
         }
-        val result = db.insert(TABLE_NGUOI_DUNG, null, values)
-        db.close()
-        return result != -1L
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            val inserted=db.insertWithOnConflict(TABLE_NGUOI_DUNG,null,values,SQLiteDatabase.CONFLICT_IGNORE)!=-1L
+            if(inserted && user.vaiTro=="KHACH_HANG") {
+                db.execSQL("UPDATE SN_DatSan SET user=?,revision=revision+1 WHERE user=?",
+                    arrayOf(user.taiKhoan,"walkin:${user.soDienThoai}"))
+                db.execSQL("UPDATE SN_ThongBao SET user=? WHERE user=?",arrayOf(user.taiKhoan,"walkin:${user.soDienThoai}"))
+            }
+            db.setTransactionSuccessful()
+            return inserted
+        } finally { db.endTransaction() }
     }
 
     fun kiemTraTaiKhoanTonTai(taiKhoan: String): Boolean {
@@ -80,25 +111,45 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return exists
     }
 
-    fun dangNhap(taiKhoan: String, matKhau: String): NguoiDung? {
-        val db = this.readableDatabase
-        val query = "SELECT * FROM $TABLE_NGUOI_DUNG WHERE $COLUMN_TAI_KHOAN = ? AND $COLUMN_MAT_KHAU = ?"
-        val cursor = db.rawQuery(query, arrayOf(taiKhoan, matKhau))
-
-        var user: NguoiDung? = null
-        if (cursor.moveToFirst()) {
-            val id = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_ID))
-            val tk = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_TAI_KHOAN))
-            val mk = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MAT_KHAU))
-            val hoTen = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_HO_TEN))
-            val soDienThoai = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_SO_DIEN_THOAI))
-            val vaiTro = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_VAI_TRO))
-
-            user = NguoiDung(id, tk, mk, hoTen, soDienThoai, vaiTro)
+    private fun migratePasswords(db: SQLiteDatabase) {
+        val columns=db.rawQuery("PRAGMA table_info(NguoiDung)",null).use { c ->
+            buildSet { while(c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name"))) }
         }
-        cursor.close()
-        db.close()
-        return user
+        if(COLUMN_MAT_KHAU !in columns) return
+        db.rawQuery("SELECT taiKhoan,matKhau FROM NguoiDung WHERE matKhau IS NOT NULL",null).use { c ->
+            while(c.moveToNext()) if(!SanNhaPasswords.isHash(c.getString(1))) {
+                db.update(TABLE_NGUOI_DUNG,ContentValues().apply { put(COLUMN_MAT_KHAU,SanNhaPasswords.hash(c.getString(1))) },
+                    "taiKhoan=?",arrayOf(c.getString(0)))
+            }
+        }
+    }
+
+    fun dangNhap(taiKhoan: String, matKhau: String): NguoiDung? {
+        val db=readableDatabase
+        return db.rawQuery("SELECT * FROM NguoiDung WHERE taiKhoan=?",arrayOf(taiKhoan.trim())).use { c ->
+            if(!c.moveToFirst()) return@use null
+            val stored=c.getString(c.getColumnIndexOrThrow(COLUMN_MAT_KHAU)) ?: return@use null
+            if(!SanNhaPasswords.verify(matKhau,stored)) return@use null
+            if(!SanNhaPasswords.isHash(stored)) db.update(TABLE_NGUOI_DUNG,ContentValues().apply {
+                put(COLUMN_MAT_KHAU,SanNhaPasswords.hash(matKhau))
+            },"taiKhoan=?",arrayOf(taiKhoan.trim()))
+            NguoiDung(c.getInt(c.getColumnIndexOrThrow(COLUMN_ID)),c.getString(c.getColumnIndexOrThrow(COLUMN_TAI_KHOAN)),
+                "",c.getString(c.getColumnIndexOrThrow(COLUMN_HO_TEN)).orEmpty(),c.getString(c.getColumnIndexOrThrow(COLUMN_SO_DIEN_THOAI)).orEmpty(),
+                c.getString(c.getColumnIndexOrThrow(COLUMN_VAI_TRO)))
+        }
+    }
+
+    fun doiMatKhau(account: String, current: String, next: String): Boolean {
+        if(!SanNhaPasswords.valid(next)) return false
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            if(dangNhap(account,current)==null) return false
+            val updated=db.update(TABLE_NGUOI_DUNG,ContentValues().apply { put(COLUMN_MAT_KHAU,SanNhaPasswords.hash(next)) },
+                "taiKhoan=?",arrayOf(account))==1
+            db.setTransactionSuccessful()
+            return updated
+        } finally { db.endTransaction() }
     }
 
     // ================= QUẢN LÝ SÂN BÓNG (DÀNH CHO CHỦ SÂN) =================

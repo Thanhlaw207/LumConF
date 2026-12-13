@@ -15,6 +15,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SanNhaAuthFlowTest {
     @Test
+    fun defaultAccountsExistInInstalledDatabase() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        DatabaseHelper(context).use { helper ->
+            assertEquals("CHU_SAN",helper.dangNhap("0909000001","ChuSan123")?.vaiTro)
+            assertEquals("KHACH_HANG",helper.dangNhap("0909000002","Khach123")?.vaiTro)
+        }
+    }
+
+    @Test
     fun registerWithPhoneAndLogInForBothRoles() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -49,7 +58,7 @@ class SanNhaAuthFlowTest {
                 onView(withHint("Nhập mật khẩu")).perform(scrollTo(), typeText("SanNha123"), closeSoftKeyboard())
                 onView(withText("Đăng nhập  →")).perform(scrollTo(), click())
                 instrumentation.runOnMainSync {
-                    assertEquals(if (owner) "owner_schedule" else "home", activity.screen)
+                    assertEquals(if (owner) "owner_home" else "home", activity.screen)
                     assertEquals(phone, activity.store.account)
                 }
             }

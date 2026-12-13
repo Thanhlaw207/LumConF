@@ -48,13 +48,14 @@ class SanNhaActivity : SanNhaUi() {
     var showAllTimes = false
     var ownerSelectedDate: LocalDate = LocalDate.now()
     val pitch get() = store.pitches.first { it.id == pitchId }
-    val currentBooking get() = store.bookings().find { it.id == selectedBooking }
+    val currentBooking get() = store.visibleBooking(selectedBooking,ownerRole)
     val hourlyRate get() = if(pitchId==1) store.venue("rate:$court",pitch.rate.toString()).toIntOrNull() ?: pitch.rate else pitch.rate
     val subtotal get() = if(start>=360 && start+duration<=1380) store.quote(pitchId,court,day,start,duration) else hourlyRate*duration/60
     val reduction get() = when { discount == "SAN50" && subtotal >= 500000 -> 50000; discount == "RASAN20" && subtotal >= 300000 -> 20000; else -> 0 }
     val total get() = subtotal-reduction
     val demo get() = store.account.startsWith("demo-")
     fun money(value: Int) = SanNhaStore.money(value)
+    fun money(value: Long) = java.text.NumberFormat.getIntegerInstance(SanNhaStore.vi).format(value)+"đ"
     fun date(value: LocalDate) = SanNhaStore.date(value)
     fun clock(value: Int) = SnBooking.clock(value)
     fun toast(value: String) = Toast.makeText(this,value,Toast.LENGTH_SHORT).show()
@@ -75,7 +76,7 @@ class SanNhaActivity : SanNhaUi() {
             pendingDate=LocalDate.parse(savedInstanceState.getString("pendingDate",day.toString())); pendingStart=savedInstanceState.getInt("pendingStart",start)
             players=savedInstanceState.getInt("players",7); radius=savedInstanceState.getInt("radius",5); maxPrice=savedInstanceState.getInt("maxPrice",500000)
             query=savedInstanceState.getString("query",""); paymentMethod=savedInstanceState.getString("paymentMethod","Ví MoMo")
-        } else screen=if(store.account.isNotBlank() && store.remember) { if(ownerRole) "owner_schedule" else "home" } else "login"
+        } else screen=if(store.account.isNotBlank() && store.remember) { if(ownerRole) "owner_home" else "home" } else "login"
         onBackPressedDispatcher.addCallback(this,object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { back() }
         })
@@ -97,11 +98,13 @@ class SanNhaActivity : SanNhaUi() {
     }
     fun back() {
         if(history.isNotEmpty()) { screen=history.removeAt(history.lastIndex); render() }
-        else if(screen !in listOf("login","home","owner_schedule")) go(if(ownerRole) "owner_schedule" else "home",true)
+        else if(screen !in listOf("login","home","owner_home")) go(if(ownerRole) "owner_home" else "home",true)
         else finish()
     }
     fun render() {
-        store.seedMockSchedule()
+        if(screen.startsWith("owner_") && store.role()!="CHU_SAN") {
+            screen=if(store.account.isBlank()) "login" else "home"; ownerRole=false; history.clear()
+        }
         setContentView(R.layout.activity_san_nha)
         val root=findViewById<LinearLayout>(R.id.sanNhaRoot)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v,ins ->
@@ -132,6 +135,7 @@ class SanNhaActivity : SanNhaUi() {
             "profile" -> profile()
             "help" -> help()
             "security" -> security()
+            "owner_home" -> ownerHome()
             "owner_schedule" -> ownerSchedule()
             "owner_booking" -> ownerBooking()
             "owner_manual" -> ownerManual()
@@ -147,21 +151,29 @@ class SanNhaActivity : SanNhaUi() {
     }
     private fun header(frame: FrameLayout) {
         val r=row().apply { setPadding(dp(24),0,dp(24),0) }
-        val logo=FrameLayout(this).apply { background=bg(green,9); addView(icon("pitch",Color.WHITE,27),FrameLayout.LayoutParams(dp(27),dp(27),Gravity.CENTER)); setOnClickListener { if(screen !in listOf("login","register")) go(if(ownerRole) "owner_schedule" else "home",true) } }
+        val logo=FrameLayout(this).apply { background=bg(green,9); addView(icon("pitch",Color.WHITE,27),FrameLayout.LayoutParams(dp(27),dp(27),Gravity.CENTER)); setOnClickListener { if(screen !in listOf("login","register")) go(if(ownerRole) "owner_home" else "home",true) } }
         r.addView(logo,LinearLayout.LayoutParams(dp(36),dp(36)))
         r.addView(text("sân nhà",24,green,true).apply { setPadding(dp(10),0,0,0) },LinearLayout.LayoutParams(0,-2,1f))
         if(ownerRole && screen !in listOf("login","register")) r.addView(text("Chủ sân",10,green,true).apply { background=bg(mint,6); setPadding(dp(6),dp(5),dp(6),dp(5)) },LinearLayout.LayoutParams(-2,-2))
-        val action=if(screen in listOf("home","owner_schedule","owner_pitches","owner_revenue","owner_account")) icon("bell",dark) else text("⊙ Trợ giúp",12,green,true)
+        val showBell=screen in listOf("home","owner_home","owner_schedule","owner_pitches","owner_revenue","owner_account")
+        val action=if(showBell) FrameLayout(this).apply {
+            val unread=store.unreadNotifications(ownerRole)
+            contentDescription=if(unread>0) "Thông báo, $unread chưa đọc" else "Thông báo"
+            addView(icon("bell",dark),FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER))
+            if(unread>0) addView(text(if(unread>99) "99+" else unread.toString(),10,Color.WHITE,true).apply {
+                gravity=Gravity.CENTER; background=bg(red,10)
+            },FrameLayout.LayoutParams(dp(22),dp(18),Gravity.TOP or Gravity.END).apply { topMargin=dp(3) })
+        } else text("⊙ Trợ giúp",12,green,true)
         if(action is TextView) action.gravity=Gravity.CENTER
-        action.setOnClickListener { go(if(screen in listOf("home","owner_schedule","owner_pitches","owner_revenue","owner_account")) "notifications" else "help") }
-        r.addView(action,LinearLayout.LayoutParams(dp(if(action is SnIcon) 48 else 82),dp(48)))
+        action.setOnClickListener { go(if(showBell) "notifications" else "help") }
+        r.addView(action,LinearLayout.LayoutParams(dp(if(showBell) 48 else 82),dp(48)))
         frame.addView(r,FrameLayout.LayoutParams(-1,-1))
     }
     fun bottom(selected: String) {
-        val items=if(ownerRole) listOf(Triple("owner_schedule","Trang chủ","home"),Triple("owner_schedule","Lịch sân","calendar"),Triple("owner_pitches","Sân của tôi","pitch"),Triple("owner_revenue","Doanh thu","chart"),Triple("owner_account","Tài khoản","user"))
+        val items=if(ownerRole) listOf(Triple("owner_home","Trang chủ","home"),Triple("owner_schedule","Lịch sân","calendar"),Triple("owner_pitches","Sân của tôi","pitch"),Triple("owner_revenue","Doanh thu","chart"),Triple("owner_account","Tài khoản","user"))
         else listOf(Triple("home","Trang chủ","home"),Triple("bookings","Lịch đặt","calendar"),Triple("favorites","Yêu thích","heart"),Triple("account","Tài khoản","user"))
-        items.forEachIndexed { index,(route,title,name) ->
-            val active=route==selected && !(ownerRole && index==0)
+        items.forEach { (route,title,name) ->
+            val active=route==selected
             val c=column().apply { gravity=Gravity.CENTER; setPadding(0,dp(4),0,dp(4)); minimumHeight=dp(54); setOnClickListener { go(route,true) } }
             c.addView(icon(name,if(active) green else muted,23))
             c.addView(text(title,if(ownerRole) 9 else 10,if(active) green else muted,active).apply { gravity=Gravity.CENTER; setPadding(0,dp(5),0,0) })
@@ -171,13 +183,13 @@ class SanNhaActivity : SanNhaUi() {
     }
     fun title(value: String, sub: String = "", back: Boolean = true) = heading(content,value,sub,if(back) ({ back() }) else null)
     fun pickDate(value: LocalDate = day, minimum: Boolean = true, result: (LocalDate)->Unit) {
-        DatePickerDialog(this,{_,y,m,d -> result(LocalDate.of(y,m+1,d))},value.year,value.monthValue-1,value.dayOfMonth).apply {
+        DatePickerDialog(this,{_,y,m,d -> runUiAction { result(LocalDate.of(y,m+1,d)) }},value.year,value.monthValue-1,value.dayOfMonth).apply {
             if(minimum) datePicker.minDate=System.currentTimeMillis()-1000
         }.show()
     }
-    fun pickTime(value: Int = start, result: (Int)->Unit) { TimePickerDialog(this,{_,h,m -> result(h*60+m)},value/60,value%60,true).show() }
+    fun pickTime(value: Int = start, result: (Int)->Unit) { TimePickerDialog(this,{_,h,m -> runUiAction { result(h*60+m) }},value/60,value%60,true).show() }
     fun choose(title: String, values: List<String>, result: (String)->Unit) { AlertDialog.Builder(this).setTitle(title).setItems(values.toTypedArray()) { _,i -> result(values[i]) }.setNegativeButton("Đóng",null).show() }
-    fun confirm(title: String, message: String, action: () -> Unit) { AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton("Quay lại",null).setPositiveButton("Xác nhận") { _,_ -> action() }.show() }
+    fun confirm(title: String, message: String, action: () -> Unit) { AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton("Quay lại",null).setPositiveButton("Xác nhận") { _,_ -> runUiAction(action) }.show() }
     fun external(uri: String) { try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri))) } catch(_: android.content.ActivityNotFoundException) { toast("Chưa có ứng dụng phù hợp trên thiết bị.") } }
     fun directions(p: SnPitch = pitch) = external("geo:0,0?q="+Uri.encode(p.name+" "+p.address+" TP. Hồ Chí Minh"))
     fun selectPitch(id: Int) { pitchId=id; players=pitch.players; court=store.courts(id).firstOrNull().orEmpty(); go("pitch") }
@@ -233,7 +245,7 @@ class SanNhaActivity : SanNhaUi() {
                 if((user.vaiTro=="CHU_SAN")!=ownerRole) { toast("Vui lòng chọn đúng vai trò của tài khoản"); return@button }
                 store.account=user.taiKhoan; store.owner=ownerRole; store.remember=accepted.isChecked
                 store.setProfile("name",user.hoTen); store.setProfile("phone",user.soDienThoai)
-                go(if(ownerRole) "owner_schedule" else "home",true)
+                go(if(ownerRole) "owner_home" else "home",true)
             }
             db.close()
         }
@@ -245,7 +257,7 @@ class SanNhaActivity : SanNhaUi() {
             store.seedDemo()
             store.setProfile("name",if(ownerRole) "Nguyễn Anh Tuấn" else "Nguyễn Minh")
             store.setProfile("phone",if(ownerRole) "0909123456" else "0901234567")
-            go(if(ownerRole) "owner_schedule" else "home",true)
+            go(if(ownerRole) "owner_home" else "home",true)
         }
     }
 }

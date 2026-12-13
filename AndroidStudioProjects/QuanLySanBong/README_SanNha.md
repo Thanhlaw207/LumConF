@@ -27,12 +27,13 @@ Mở thư mục `AndroidStudioProjects/QuanLySanBong` bằng Android Studio, dù
 - Tìm kiếm tên/khu vực, chọn loại sân, ngày, giờ, khoảng cách và mức giá; thêm/bỏ sân yêu thích.
 - Chọn lịch, tính tiền theo thời lượng và từng khung giá, kiểm tra trùng lịch, tạo lịch thử, xem lịch, đổi/hủy và đánh giá.
 - Chủ sân tạo lịch thủ công, ghi nhận khoản tiền đã nhận, khóa giờ, duyệt/từ chối đổi lịch, quản lý sân/giá và xem/chia sẻ doanh thu.
+- Khách gửi yêu cầu đổi lịch sẽ tạo thông báo chưa đọc cho chủ cụm Gia Định. Khi chủ sân duyệt hoặc từ chối, khách của đơn nhận thông báo riêng; chạm thông báo để mở chi tiết đơn. Chuông hiển thị số thông báo đổi lịch chưa đọc, hỗ trợ đọc từng thông báo hoặc đọc tất cả. Lịch sử được lưu sau khi duyệt và tách giữa dữ liệu xem thử với tài khoản thật. Luồng này hiện dùng chung dữ liệu trên một thiết bị; chưa có thông báo đẩy hoặc đồng bộ giữa các máy.
 - Hồ sơ, tùy chọn và dữ liệu mẫu được lưu trên thiết bị; ngày lịch dùng ngày hiện tại, không cố định theo ngày trong bản vẽ.
 
 ## Chưa kết nối dịch vụ bên ngoài
 
-Dữ liệu chạy thử cho tài khoản đăng ký bằng số điện thoại được tạo tự động: cụm Gia Định có Sân 1, Sân 2, Sân 3 và lịch mẫu từ hôm nay đến 7 ngày tới. Khách vào Trang chủ → Sân bóng Gia Định → Chọn lịch ra sân, chọn ngày và ô Trống, tiếp tục đến nút Xem thử thanh toán thành công. Chủ sân đăng nhập trên cùng thiết bị, chọn đúng ngày và sân để xem đơn. Lịch vừa đặt chặn các khoảng giờ giao nhau; hủy lịch sẽ mở lại giờ. Dữ liệu mẫu được bổ sung mỗi ngày, không thay thế đơn đã có và không phát sinh thu tiền. Trang chủ luôn cho phép duyệt danh sách địa điểm; nút Tìm sân trống mới áp dụng bộ lọc đầy đủ.
+Ứng dụng dùng SQLite `QuanLySanBong.db` phiên bản 10 cho tài khoản, cụm sân, lịch đặt, thông báo, yêu thích, khóa giờ và cấu hình. Xem [DATABASE.md](DATABASE.md) để biết các bảng, cơ chế chuyển dữ liệu cũ và cách mở Database Inspector. Tài khoản thật không còn tự được thêm lịch mẫu; dữ liệu cũ được giữ nguyên. Chọn **Xem thử giao diện** để tạo dữ liệu demo. Khách và chủ sân trên cùng thiết bị xem chung lịch đã lưu.
 
-MoMo, VNPAY, VietQR, xác thực OTP, thông báo đẩy, chat hỗ trợ, đồng bộ giữa các máy và tải ảnh chưa được tích hợp. Màn thanh toán chỉ tạo lịch thử, không thu tiền hoặc xác nhận với sân thật. Thông tin hỗ trợ và chính sách trong PDF là dữ liệu thiết kế cần được xác nhận trước khi vận hành.
+MoMo, VNPAY, VietQR, xác thực OTP, thông báo đẩy, chat hỗ trợ, đồng bộ giữa các máy và tải ảnh chưa được tích hợp. Tài khoản khách gửi yêu cầu chờ chủ sân xác nhận; bước này không thu tiền. Chủ sân ghi nhận các khoản đã thực tế nhận/hoàn. Chế độ xem thử vẫn tách riêng dữ liệu demo. Xem [BACKEND.md](BACKEND.md) để biết các nghiệp vụ đã hoàn thiện và giới hạn vận hành. Thông tin hỗ trợ và chính sách trong PDF là dữ liệu thiết kế cần được xác nhận trước khi vận hành.
 
-Không có thay đổi vào các Activity cũ hoặc `DatabaseHelper` ngoài phần mã đã có trước yêu cầu này. Có thể tiếp tục nối API/backend vào các màn hình hiện tại.
+Các Activity cũ và bảng dữ liệu cũ được giữ tương thích. `DatabaseHelper` được nâng cấp để bổ sung các bảng cho giao diện mới. Có thể tiếp tục nối API/backend vào các màn hình hiện tại.

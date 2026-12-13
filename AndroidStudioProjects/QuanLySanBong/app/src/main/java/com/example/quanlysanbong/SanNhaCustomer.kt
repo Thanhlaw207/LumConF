@@ -118,7 +118,8 @@ fun SanNhaActivity.pitchDetails() {
     val review=card(content); label(review,"Người chơi nói gì?",16,dark,true); pair(review,"Hoàng Nam","5/5 ★")
     label(review,"“Cỏ êm, đèn sáng. Anh quản lý hỗ trợ nhiệt tình, đội mình sẽ quay lại!”",13,muted,top=12)
     pair(footer,"${money(pitch.rate)} / giờ","Đang mở cửa",true,green)
-    button(footer,"Chọn lịch ra sân") { go("slots") }
+    if(!demo && pitchId!=1) notice(footer,"Địa điểm đang ở chế độ giới thiệu, chưa tiếp nhận yêu cầu đặt sân.")
+    else button(footer,"Chọn lịch ra sân") { go("slots") }
 }
 
 fun SanNhaActivity.slots() {
@@ -182,12 +183,12 @@ fun SanNhaActivity.checkout() {
     }
     val pay=card(content); label(pay,"Chi tiết thanh toán",16,dark,true)
     pair(pay,"Tiền sân · $duration phút",money(subtotal)); pair(pay,"Ưu đãi ${discount}","−${money(reduction)}"); pair(pay,"Phí dịch vụ","0đ"); divider(pay)
-    pair(pay,"Tổng thanh toán",money(total),true,green); pair(pay,"Cọc cần thanh toán",money(150000)); pair(pay,"Còn trả tại sân",money((total-150000).coerceAtLeast(0)))
+    pair(pay,"Tổng thanh toán",money(total),true,green); pair(pay,"Thu tiền lúc này",if(demo) money(minOf(150000,total)) else "0đ"); pair(pay,"Thanh toán trực tiếp",money(if(demo) (total-150000).coerceAtLeast(0) else total))
     section(content,"Điều kiện đặt sân")
     label(content,"Hủy trước giờ đá ít nhất 24 giờ: hoàn 100% tiền cọc. Hủy dưới 24 giờ hoặc không đến: không hoàn cọc. Đổi lịch cần chủ sân xác nhận.",12,muted)
     val agree=check(content,"Tôi đã đọc và đồng ý điều khoản đặt sân, chính sách cọc và hủy của sân.",store.setting("agree-booking"))
     agree.setOnCheckedChangeListener { _,checked -> store.setSetting("agree-booking",checked) }
-    button(footer,"Tiếp tục thanh toán cọc") {
+    button(footer,if(demo) "Tiếp tục thanh toán cọc" else "Tiếp tục gửi yêu cầu") {
         if(name.text?.toString().orEmpty().trim().isBlank()) { name.error="Nhập họ và tên"; return@button }
         if(!phone.text?.toString().orEmpty().replace(" ","").matches(Regex("0[0-9]{9}"))) { phone.error="Nhập số điện thoại hợp lệ"; return@button }
         if(!agree.isChecked) { toast("Vui lòng đồng ý điều khoản đặt sân"); return@button }
@@ -197,6 +198,21 @@ fun SanNhaActivity.checkout() {
 }
 
 fun SanNhaActivity.payment() {
+    if(!demo) {
+        title("Kiểm tra yêu cầu đặt sân","Chủ sân sẽ kiểm tra và xác nhận lịch.")
+        bookingSummary(content)
+        val summary=card(content)
+        pair(summary,"Tổng dự kiến",money(total),true,green)
+        pair(summary,"Thu tiền lúc này","0đ")
+        notice(content,"Yêu cầu được lưu trên thiết bị. Chủ sân nhận thông báo để xác nhận; hai bên thanh toán trực tiếp. Ứng dụng không thu tiền qua ngân hàng.")
+        button(footer,"Gửi yêu cầu đặt sân") {
+            val draft=SnBooking(user=store.account,pitchId=pitchId,court=court,date=day.toString(),start=start,duration=duration,
+                total=total,name=contactName,phone=contactPhone,note=bookingNote)
+            val created=store.service.createCustomer(draft,discount)
+            selectedBooking=created.id; go("success")
+        }
+        return
+    }
     title("Thanh toán cọc","Chọn phương thức thanh toán")
     val amount=card(content,mint,24); label(amount,"Số tiền cần thanh toán",14,muted).gravity=Gravity.CENTER
     label(amount,"150.000đ",34,green,true,14).gravity=Gravity.CENTER
@@ -211,19 +227,19 @@ fun SanNhaActivity.payment() {
     val summary=card(content); label(summary,"Tóm tắt đơn",16,dark,true); label(summary,"${pitch.name} · ${courtLabel(court)}",13,muted,top=10)
     label(summary,"${date(day)} · ${clock(start)} – ${clock(start+duration)}",12,muted,top=8)
     pair(summary,"Tổng sau giảm",money(total)); pair(summary,"Cọc thanh toán ngay","150.000đ"); pair(summary,"Còn trả tại sân",money((total-150000).coerceAtLeast(0)),true,green)
-    notice(content,"Bản giao diện thử nghiệm: chưa kết nối MoMo, VNPAY hoặc ngân hàng. Không chuyển tiền. Xác nhận bên dưới chỉ tạo lịch thử trên thiết bị.",true)
-    button(footer,"Xem thử thanh toán thành công") {
+    notice(content,"Chưa kết nối MoMo, VNPAY hoặc ngân hàng. Không chuyển tiền qua màn hình này. Gửi yêu cầu để chủ sân xác nhận và thỏa thuận thanh toán trực tiếp.",true)
+    button(footer,if(demo) "Xem thử thanh toán thành công" else "Gửi yêu cầu đặt sân") {
         if(!store.available(pitchId,court,day,start,duration)) { toast("Khung giờ vừa được đặt. Vui lòng chọn lại."); go("slots"); return@button }
         val b=SnBooking(user=store.account,pitchId=pitchId,court=court,date=day.toString(),start=start,duration=duration,total=total,name=contactName,phone=contactPhone,note=bookingNote,status="DEMO")
-        store.save(b); selectedBooking=b.id; go("success")
+        val created=store.service.createCustomer(b,discount); selectedBooking=created.id; go("success")
     }
 }
 
 fun SanNhaActivity.success() {
-    title("Chốt kèo thành công!","Sân đã sẵn sàng. Rủ đồng đội ra sân thôi!")
+    title(if(demo) "Chốt kèo thành công!" else "Đã gửi yêu cầu đặt sân",if(demo) "Sân đã sẵn sàng. Rủ đồng đội ra sân thôi!" else "Chờ chủ sân kiểm tra và xác nhận lịch của bạn.")
     val check=icon("check",green,72).apply { background=bg(mint,50); setPadding(dp(14),dp(14),dp(14),dp(14)) }
     add(content,check,30,16); check.layoutParams=LinearLayout.LayoutParams(dp(88),dp(88)).apply { gravity=Gravity.CENTER_HORIZONTAL }
-    notice(content,"Lịch thử đã được lưu trên thiết bị · Chưa thu tiền hoặc xác nhận với sân.")
+    notice(content,if(demo) "Lịch thử đã được lưu trên thiết bị · Chưa thu tiền hoặc xác nhận với sân." else "Yêu cầu đã lưu. Chủ sân nhận thông báo trên thiết bị này. Chưa phát sinh thanh toán.")
     currentBooking?.let { b -> bookingSummary(content,b); val box=card(content); pair(box,"Mã đặt sân",b.id); pair(box,"Tổng thanh toán",money(b.total),true,green); pair(box,"Tiền thực tế đã thu",money(b.deposit)); pair(box,"Còn phải trả",money(b.total-b.deposit)) }
     button(content,"Xem lịch đặt của tôi") { go("bookings",true) }
     button(content,"Về trang chủ",false) { go("home",true) }
@@ -238,7 +254,7 @@ fun SanNhaActivity.bookingList() {
     } }
     if(list.isEmpty()) { notice(content,"Chưa có lịch trong mục này. Tìm sân phù hợp để lên kèo cùng đồng đội."); button(content,"Tìm sân trống") { go("home",true) } }
     list.forEach { b ->
-        val box=card(content); pair(box,b.id,if(b.status=="CANCELLED") "Đã hủy" else if(b.status=="DEMO") "Lịch thử" else if(b.isPast) "Hoàn thành" else "Đã xác nhận")
+        val box=card(content); pair(box,b.id,if(b.status=="CANCELLED") "Đã hủy" else if(b.status=="PENDING") "Chờ chủ sân xác nhận" else if(b.status=="DEMO") "Lịch thử" else if(b.isPast) "Hoàn thành" else "Đã xác nhận")
         bookingSummary(box,b)
         pair(box,"Đã thu ${money(b.deposit)}","Còn ${money(b.total-b.deposit)}")
         if(b.changeDate.isNotBlank()) notice(box,"Đề xuất ${b.changeDate} đang chờ chủ sân duyệt. Lịch cũ vẫn được giữ.")
@@ -251,11 +267,12 @@ fun SanNhaActivity.bookingList() {
 fun SanNhaActivity.bookingDetails() {
     val b=currentBooking ?: run { title("Chi tiết lịch đặt"); notice(content,"Chưa có lịch được chọn."); return }
     title("Chi tiết lịch đặt","Mã đặt sân ${b.id}")
-    notice(content,when(b.status) { "DEMO" -> "Lịch thử · Chưa thanh toán"; "CANCELLED" -> "Đã hủy"; else -> "Đã xác nhận · Đã thu ${money(b.deposit)}" })
+    notice(content,when(b.status) { "PENDING" -> "Chờ chủ sân xác nhận · Chưa thu tiền"; "DEMO" -> "Lịch thử · Chưa thanh toán"; "CANCELLED" -> "Đã hủy"; else -> "Đã xác nhận · Đã thu ${money(b.deposit)}" })
     bookingSummary(content,b)
     button(content,"Chỉ đường",false) { directions(store.pitches.first { it.id==b.pitchId }) }
     val person=card(content); label(person,"Người đặt sân",16,dark,true); pair(person,"Họ và tên",b.name); pair(person,"Số điện thoại",b.phone); label(person,"Ghi chú: ${b.note.ifBlank { "Không có" }}",13,muted,top=12)
     val pay=card(content); label(pay,"Chi tiết thanh toán",16,dark,true); pair(pay,"Tổng thanh toán",money(b.total),true,green); pair(pay,"Thực tế đã thu",money(b.deposit)); pair(pay,"Còn trả tại sân",money(b.total-b.deposit))
+    store.service.refundStatus(b.id)?.let { (amount,status) -> notice(content,"${if(status=="PAID") "Chủ sân đã ghi nhận hoàn" else "Đang chờ chủ sân hoàn"}: ${money(amount)}") }
     if(b.changeDate.isNotBlank()) notice(content,"Yêu cầu đổi sang ${b.changeDate} · ${clock(b.changeStart)} đang chờ chủ sân duyệt. Lịch cũ vẫn có hiệu lực.",true)
     section(content,"Chính sách áp dụng"); label(content,"Hủy trước giờ đá ít nhất 24 giờ: hoàn 100% tiền cọc. Hủy dưới 24 giờ hoặc không đến: không hoàn cọc. Đổi lịch cần chủ sân xác nhận.",13,muted)
     if(b.status!="CANCELLED" && !b.isPast) {
@@ -276,7 +293,7 @@ fun SanNhaActivity.changeBooking() {
         if(reason.text?.toString().orEmpty().isBlank()) { reason.error="Vui lòng nhập lý do"; return@button }
         if(!store.available(b.pitchId,b.court,pendingDate,pendingStart,b.duration,b.id)) { toast("Khung giờ đề xuất không còn trống"); return@button }
         if(pendingDate.toString()==b.date && pendingStart==b.start) { toast("Hãy chọn lịch mới khác lịch hiện tại"); return@button }
-        store.save(b.copy(changeDate=pendingDate.toString(),changeStart=pendingStart)); toast("Đã gửi yêu cầu đổi lịch"); go("booking")
+        store.service.requestChange(b,pendingDate,pendingStart,reason.text?.toString().orEmpty()); toast("Đã gửi yêu cầu đổi lịch"); go("booking")
     }
 }
 
@@ -293,7 +310,7 @@ fun SanNhaActivity.cancelBooking() {
     if(b.status=="DEMO") label(box,"Lịch thử chưa thu tiền, không phát sinh giao dịch hoàn tiền.",12,muted,top=12)
     notice(content,"Sau khi hủy, khung giờ sẽ được mở cho người khác.",true)
     button(footer,"Xác nhận hủy đặt sân",danger=true) {
-        confirm("Xác nhận hủy?","Lịch ${b.id} sẽ bị hủy và khung giờ được mở lại.") { store.save(b.copy(status="CANCELLED",changeDate="")); go("bookings",true) }
+        confirm("Xác nhận hủy?","Lịch ${b.id} sẽ bị hủy và khung giờ được mở lại.") { store.service.cancel(b,(reasons.findViewById<RadioButton>(reasons.checkedRadioButtonId)?.text ?: "Khách yêu cầu hủy").toString()); go("bookings",true) }
     }
     link(footer,"Giữ lại lịch đặt") { back() }
 }
