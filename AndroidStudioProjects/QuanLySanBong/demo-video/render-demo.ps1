@@ -6,7 +6,7 @@
 $ErrorActionPreference = 'Stop'
 $ffmpeg = Join-Path $PSScriptRoot 'tools/package/ffmpeg.exe'
 if (-not (Test-Path -LiteralPath $ffmpeg)) { throw 'FFmpeg is required in demo-video/tools/package/ffmpeg.exe.' }
-$events = @(Get-Content -LiteralPath (Join-Path $CaptureDirectory 'events.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+$events = Get-Content -LiteralPath (Join-Path $CaptureDirectory 'events.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $duration = [double]::Parse((Get-Content -LiteralPath (Join-Path $CaptureDirectory 'duration.txt') -Raw),[Globalization.CultureInfo]::InvariantCulture)
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 function Stamp([double]$seconds, [bool]$srt = $false) {
