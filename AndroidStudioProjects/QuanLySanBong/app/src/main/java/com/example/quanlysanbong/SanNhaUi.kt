@@ -18,6 +18,11 @@ import com.google.android.material.textfield.TextInputLayout
 
 /** Native view components shared by the PDF screens. No web view or screenshot layouts. */
 open class SanNhaUi : AppCompatActivity() {
+    fun runUiAction(action: () -> Unit) {
+        try { action() } catch(error: SnBusinessException) {
+            Toast.makeText(this,error.message,Toast.LENGTH_LONG).show()
+        }
+    }
     val green = Color.rgb(20,133,73)
     val dark = Color.rgb(23,47,38)
     val muted = Color.rgb(114,131,123)
@@ -79,7 +84,7 @@ open class SanNhaUi : AppCompatActivity() {
             setTextColor(if(primary) Color.WHITE else color)
             backgroundTintList=ColorStateList.valueOf(if(primary) color else Color.WHITE)
             strokeWidth=if(primary) 0 else dp(1); strokeColor=ColorStateList.valueOf(line)
-            layoutParams=LinearLayout.LayoutParams(-1,dp(52)); setOnClickListener { click() }
+            layoutParams=LinearLayout.LayoutParams(-1,dp(52)); setOnClickListener { runUiAction(click) }
         }; add(parent,b,top); return b
     }
     fun link(parent: ViewGroup, value: String, click: () -> Unit) = label(parent,value,14,green,top=10).apply {
@@ -126,7 +131,7 @@ open class SanNhaUi : AppCompatActivity() {
         layoutParams=LinearLayout.LayoutParams(dp(size),dp(size)); contentDescription=name
     }
     fun menuRow(parent: ViewGroup, title: String, subtitle: String = "", name: String = "calendar", click: () -> Unit) {
-        val r=row().apply { setPadding(0,dp(12),0,dp(12)); minimumHeight=dp(60); setOnClickListener { click() } }
+        val r=row().apply { setPadding(0,dp(12),0,dp(12)); minimumHeight=dp(60); setOnClickListener { runUiAction(click) } }
         r.addView(icon(name),LinearLayout.LayoutParams(dp(32),dp(26)))
         val c=column(); label(c,title,14,dark,true); if(subtitle.isNotEmpty()) label(c,subtitle,11,muted,top=5)
         r.addView(c,LinearLayout.LayoutParams(0,-2,1f)); r.addView(icon("next",muted,18)); add(parent,r)
