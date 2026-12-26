@@ -116,6 +116,7 @@ class SanNhaActivity : SanNhaUi() {
         when(screen) {
             "login" -> auth(false)
             "register" -> auth(true)
+            "directory" -> pitchDirectory()
             "home","search" -> home(screen=="search")
             "filter" -> filters()
             "pitch" -> pitchDetails()

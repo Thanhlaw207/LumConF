@@ -31,6 +31,23 @@ fun SanNhaActivity.pitchCard(parent: LinearLayout, p: SnPitch, favoritePage: Boo
     if(favoritePage) link(box,"Bỏ lưu sân") { store.toggleFavorite(p.id); render() }
 }
 
+fun SanNhaActivity.pitchDirectory() {
+    title("Tìm sân", "Tra cứu tất cả sân, kể cả sân đã kín lịch.")
+    val field = input(content, "Tên hoặc loại sân", "Ví dụ: Gia Định, sân 7 người", query)
+    button(content, "Tìm sân") {
+        query = field.text.toString().trim()
+        render()
+    }
+    chips(content, listOf("Tất cả", "Sân 5", "Sân 7", "Sân 11"), query.ifBlank { "Tất cả" }) {
+        query = if (it == "Tất cả") "" else it
+        render()
+    }
+    val results = store.pitches.filter { PitchSearch.matches(it, query) }
+    section(content, "${results.size} sân phù hợp")
+    if (results.isEmpty()) notice(content, "Không tìm thấy sân. Hãy thử tên khác hoặc chọn Tất cả.")
+    results.forEach { pitchCard(content, it) }
+}
+
 fun SanNhaActivity.home(search: Boolean) {
     if(search) title("Tìm sân trống","Sân đẹp, giờ hợp. Lên kèo ngay thôi!")
     else {
@@ -40,7 +57,11 @@ fun SanNhaActivity.home(search: Boolean) {
     }
     if(!demo && !search) notice(content,"Đặt thử tại Sân bóng Gia Định: Sân 1, Sân 2, Sân 3 có lịch mẫu trong 7 ngày tới. Chọn ô Trống để đặt, ô Không trống không thể chọn.")
     val box=card(content,surface,16,20)
-    val searchInput=input(box,if(search) "Tên sân hoặc địa điểm" else "","Tên sân, đường hoặc khu vực",query)
+    val searchInput=input(box,if(search) "Tên sân hoặc địa điểm" else "","Tên sân, loại sân hoặc khu vực",query)
+    button(box,"Tìm theo tên hoặc loại sân",false) {
+        query = searchInput.text.toString().trim()
+        go("directory")
+    }
     val datesRow=row(); val dateBox=column(); label(dateBox,"Ngày đá",11,muted); label(dateBox,day.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))+"  ▾",13,dark,true,7)
     dateBox.setOnClickListener { query=searchInput.text?.toString().orEmpty(); pickDate { day=it; render() } }
     datesRow.addView(dateBox,LinearLayout.LayoutParams(0,dp(60),1f))
@@ -54,7 +75,7 @@ fun SanNhaActivity.home(search: Boolean) {
         val actions=row(); val a=column(); button(a,"Bộ lọc",false,top=0) { go("filter") }; actions.addView(a,LinearLayout.LayoutParams(0,-2,1f)); val b=column(); button(b,"Bản đồ",false,top=0) { directions() }; actions.addView(b,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8) }); add(content,actions,16)
     }
     val results=store.pitches.filter { p -> !search || (p.players==players && p.distance<=radius && p.rate<=maxPrice &&
-        (query.isBlank() || (p.name+" "+p.address).contains(query,true)) &&
+        PitchSearch.matches(p, query) &&
         store.courts(p.id).any { store.available(p.id,it,day,start,duration) }) }.let { if(sortNearest) it.sortedBy { p -> p.distance } else it.sortedBy { p -> p.rate } }
     section(content,if(search) "${results.size} sân phù hợp" else "Sân gần bạn","Bản đồ") { directions() }
     label(content,if(search) "${results.size} sân trống theo lựa chọn của bạn" else "${results.size} địa điểm · Chọn sân để xem khung giờ trống",12,muted)
